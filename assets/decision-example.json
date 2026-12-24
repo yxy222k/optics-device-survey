@@ -1,0 +1,36 @@
+{
+  "mode": "C",
+  "requirements": {
+    "band_power": {"op": ">=", "value": 0.4, "unit": "mW", "power_role": "received", "guarantee": true},
+    "interface": {"op": "==", "value": "SMA905", "unit": "type", "guarantee": false}
+  },
+  "weights": {"margin": 60, "stability": 40},
+  "candidates": [
+    {
+      "id": "Demo-A", "state": "pass", "blockers": [],
+      "facts": {
+        "band_power": {"value": 0.6, "unit": "mW", "basis": "guaranteed", "source": "模拟规格 A §1，520–540 nm 接收端逐台保底"},
+        "interface": {"value": "SMA905", "unit": "type", "basis": "nominal", "source": "模拟规格 A §2"}
+      },
+      "scores": {"margin": {"points": 4, "source": "模拟规格 A §1，裕量 50%"}, "stability": null},
+      "total": 2.4
+    },
+    {
+      "id": "Demo-B", "state": "pending", "blockers": ["缺逐台带内功率下限"],
+      "facts": {
+        "band_power": {"value": 0.5, "unit": "mW", "basis": "typical", "source": "模拟规格 B 图 1，520–540 nm 接收端典型值"},
+        "interface": {"value": "SMA905", "unit": "type", "basis": "nominal", "source": "模拟规格 B §2"}
+      }
+    }
+  ],
+  "recommended": "Demo-A", "action": "quote",
+  "comparisons": [],
+  "power_checks": [
+    {"id": "Demo-A", "fact": "band_power", "band_mw": 0.75, "received_mw": 0.6, "efficiency": 0.8},
+    {"id": "Demo-B", "fact": "band_power", "band_mw": 0.65, "received_mw": 0.5, "efficiency": 0.8}
+  ],
+  "bom": [
+    {"item": "Demo-A", "qty": 1, "unit_cny": 6000, "source": "模拟含税报价 A-01"},
+    {"item": "配套线缆", "qty": 2, "unit_cny": null}
+  ]
+}

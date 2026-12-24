@@ -1,0 +1,20 @@
+{
+  "mode": "B",
+  "requirements": {"power": {"op": ">=", "value": 0.4, "unit": "mW", "power_role": "other", "guarantee": true}},
+  "candidates": [{
+    "id": "Demo-C", "state": "pending", "blockers": ["需书面确认最小带内输出功率"],
+    "facts": {"power": {
+      "value": 0.44, "unit": "mW", "basis": "derived", "source": "模拟曲线 C 图 1",
+      "calc": {
+        "formula": "P_mW = L_uW_per_nm × bandwidth_nm / 1000",
+        "assumptions": "520–540 nm 输出谱平坦，典型值不作保证",
+        "inputs": [
+          {"name": "L", "value": 22, "unit": "µW/nm", "basis": "typical", "source": "模拟曲线 C 图 1"},
+          {"name": "bandwidth", "value": 20, "unit": "nm", "basis": "nominal", "source": "模拟需求卡"}
+        ]
+      }
+    }}
+  }],
+  "recommended": null, "action": "quote",
+  "comparisons": [], "power_checks": [], "bom": []
+}

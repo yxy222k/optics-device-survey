@@ -16,25 +16,48 @@
 
 | 档 | 触发问句 | 产出 |
 |---|---|---|
-| A 快速判断 | "XX 够不够用""这个参数什么意思""要不要换成 XX" | 需求卡两行 + 指标推导（公式后必须跟"代入我们的数字"的算例）+ 至多 3 条该类器件要领，不搜候选 |
-| B 单品尽调 | 用户已给型号 | 在 A 的基础上加逐项体检（含选项族核对）、询价问题、采购建议与验收表，跳过候选收集与打分 |
+| A 快速判断 | "XX 够不够用""这个参数什么意思""要不要换成 XX" | 需求卡两行 + 指标推导（有实数时给代入过程，缺数据写界限）+ 至多 3 条该类器件要领，不搜候选 |
+| B 单品尽调 | 明确要审查一个指定型号 | 在 A 的基础上加逐项体检（含选项族核对）、询价问题、采购建议与验收表，跳过候选收集与打分 |
 | C 完整调研 | 要从零选一件 / 一套 | 八步全做 |
 
 ## 八步流程
 
 1. **需求卡** —— 测量任务、接入的现有系统、预算与交期（写成假设 + 敏感性，不阻塞）、地域渠道、新建还是替换、自建还是成品；多件子系统先做误差预算，指出哪 1–2 件决定性能。
 2. **指标推导** —— 不照抄用户口头参数，从测量任务自己算一遍门槛，列成硬门槛表（指标 / 门槛值 / 推导依据 / 一票否决 or 可打分）；口径（单程双程、FFT 格距还是加窗 FWHM、空气还是介质内）必须写在旁边。
-3. **候选收集与筛选** —— 原厂优先，参数一律回原厂 datasheet；门槛状态用 ✅ 已证满足 / ❌ 已证不满足 / ⚠ 带条件进细审 / ➖ 未细审 / 🔁 过渡对照。
+3. **候选收集与筛选** —— 原厂优先，参数一律回原厂 datasheet；门槛状态用 ✅ 已证满足 / ❌ 已证不满足 / ⚠ 待证，不推荐不排名 / ➖ 未细审 / 🔁 过渡对照。
 4. **逐项体检** —— 按器件类别过清单，每条标证据等级：✅ 实测/曲线、📄 标称、🧮 反算（必须写算式）、💬 口头/估计、❓ 缺失；同一参数多来源冲突时两个都列。
 5. **口径归一化** —— 打分前把厂家数字折算到你的工作点：拿 étendue 换功率、拿带宽/时间换信噪、拿工作点换精度。
 6. **打分** —— 先过硬门槛再打分，门槛不过不许用高分捞回来；维度与权重可按场景调，调了要写理由。
 7. **询价前要问掉的问题** —— 按收件人分组成表，标阻断性；定制件固定追问 NRE、模具归属、第二批单价。
 8. **采购建议与验收** —— 建议动作、BOM（转接件/控制器/线缆/工装是最常漏的）、自建 vs 成品的真实代价、验收表（数值 + 处置，不写"看是否正常"）。
 
+## 计算和报告校验
+
+在 Skill 根目录运行，Python 3.9+，只用标准库。示例数据为模拟值。
+
+```sh
+python3 scripts/optics.py --help
+python3 scripts/optics.py eh11 --diameter-um 3 --depth-um 16 --wavelength-um 0.6 --wall-index 3.9
+python3 scripts/validate_report.py assets/decision-pending.json
+python3 scripts/validate_report.py assets/decision-example.json
+python3 -m unittest discover -s tests -v
+```
+
+- [光学计算](references/calculations.md)覆盖采样与滚降、光展量、高斯回耦、共路插损、Abbe 误差和 EH11 传播。旧版把场衰减系数直接用于功率，低估了 dB 损耗。上述算例的往返传播损耗应为 **9.339 dB**。以前据此做过的临界判断应重新核算。实际孔形、材料与耦合需要独立验证。
+- [决策记录](references/decision-check.md)为 B/C 档生成可复核摘要。典型值和理想上限不能证明最低保证，未通过门槛不得排名。校验器只核对所录数据，不验证商业承诺、原厂资料真伪或正文中未登记的声明。生成建议不会发信或下单。
+- [离线评测](evals/README.md)与自动化测试分开。只把题目给被测模型。历史评测分数不代表本版效果。
+- 安装到支持 SKILL.md 的工具时，将 `SKILL.md`、`references/`、`assets/`、`scripts/` 放在同一个 `optics-device-survey/` 目录。运行时无需测试题和版本历史。已有自定义基线请先保留，项目事实按项目隔离，不写回公共清单。
+
 ## 文件结构
 
 ```
 SKILL.md                              主流程
+scripts/                              optics.py 光学计算与 validate_report.py 决策校验
+tests/                                Python 标准库回归测试
+evals/                                离线行为评测集和评分办法
+references/calculations.md             命令参数、假设与算例
+references/decision-check.md           B/C 档数据约定
+assets/decision-*.json                 两份可运行的模拟决策记录
 references/checklists-by-category.md   11 类器件审查清单：通用 / 光谱仪 / 相机 / 物镜镜头 / 光源 /
                                        分束滤光镀膜件 / 位移台电控件 / 机械笼式件 / 光纤与无源器件 /
                                        软件授权 / 定制加工与服务采购（按"真被坑过"排序）
@@ -46,21 +69,16 @@ assets/report-template.md             报告模板，小节与八步一一对应
 assets/rfq-email-template.md          询价邮件骨架
 ```
 
-## 安装
+## 安装示例
 
-Claude Code：
-
-```powershell
-Copy-Item -Recurse . "$env:USERPROFILE\.claude\skills\optics-device-survey"
-```
-
-DeepSeek Harness（skill 根目录为 `$env:DSH_HOME\skills`）：
+首次安装到 Claude Code 或 DeepSeek Harness 时，可在仓库根目录用 PowerShell 选择其中一个目标。目标目录存在时先检查已有文件。
 
 ```powershell
-Copy-Item -Recurse . "$env:DSH_HOME\skills\optics-device-survey"
+$target = Join-Path $env:USERPROFILE '.claude/skills/optics-device-survey'
+# $target = Join-Path $env:DSH_HOME 'skills/optics-device-survey'
+New-Item -ItemType Directory -Path $target -ErrorAction Stop
+Copy-Item -Path SKILL.md,references,assets,scripts -Destination $target -Recurse
 ```
-
-复制后重开会话即可出现在 skill 列表里；也可以直接点名调用，或把需求卡初稿当参数带进去。
 
 ## 来历
 
