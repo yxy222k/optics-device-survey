@@ -45,7 +45,7 @@ python3 -m unittest discover -s tests -v
 
 - [光学计算](references/calculations.md)覆盖采样与滚降、光展量、高斯回耦、共路插损、Abbe 误差和 EH11 传播。旧版把场衰减系数直接用于功率，低估了 dB 损耗。上述算例的往返传播损耗应为 **9.339 dB**。以前据此做过的临界判断应重新核算。实际孔形、材料与耦合需要独立验证。
 - [决策记录](references/decision-check.md)为 B/C 档生成可复核摘要。典型值和理想上限不能证明最低保证，未通过门槛不得排名。校验器只核对所录数据，不验证商业承诺、原厂资料真伪或正文中未登记的声明。生成建议不会发信或下单。
-- [离线评测](evals/README.md)与自动化测试分开。只把题目给被测模型。历史评测分数不代表本版效果。
+- [评测与计分](evals/README.md)含 20 道离线题及单列的联网光源题。评审时复算原始数据、核对比较口径和证据充分性。用 `python3 evals/grade.py light-source-live --prompt` 只输出题面。历史得分与自动化测试结果分开报告。
 - 安装到支持 SKILL.md 的工具时，将 `SKILL.md`、`references/`、`assets/`、`scripts/` 放在同一个 `optics-device-survey/` 目录。运行时无需测试题和版本历史。已有自定义基线请先保留，项目事实按项目隔离，不写回公共清单。
 
 ## 文件结构
@@ -54,7 +54,7 @@ python3 -m unittest discover -s tests -v
 SKILL.md                              主流程
 scripts/                              optics.py 光学计算与 validate_report.py 决策校验
 tests/                                Python 标准库回归测试
-evals/                                离线行为评测集和评分办法
+evals/                                离线题、联网光源题和人工评审记录校验
 references/calculations.md             命令参数、假设与算例
 references/decision-check.md           B/C 档数据约定
 assets/decision-*.json                 两份可运行的模拟决策记录
