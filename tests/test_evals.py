@@ -136,7 +136,10 @@ class SourceFixtures(unittest.TestCase):
             if basis == "guaranteed":
                 row.update(state="pass", blockers=[], scores={
                     "power": dict(points=5 if name == "A" else 4, source=f"合同 {name}"),
-                    "rms": None if name == "A" else dict(points=5, source="B 工位测试单")})
+                    "rms": None if name == "A" else dict(
+                        points=5, source="B 工位测试单", evidence=dict(
+                            kind="intensity_rms", window_s=60, sample_hz=1, conditions="同工位预热后",
+                            value_pct=0.2, basis="measured"))})
             data["candidates"].append(row)
             data["power_checks"].append(dict(id=name, fact="power", band_mw=source,
                                              received_mw=power, efficiency=0.5))

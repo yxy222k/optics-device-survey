@@ -1,0 +1,16 @@
+{
+  "spectrometer-pixels": [1, 2, 3],
+  "spectrometer-rolloff": [1, 2],
+  "source-underfill": [1, 2],
+  "band-and-plane": [1, 2, 3],
+  "fiber-round-trip": [1, 2],
+  "window-alias": [1, 2],
+  "eh11-budget": [1, 2, 3],
+  "stage-abbe-sdk": [1],
+  "source-overfill": [1, 2],
+  "source-break-even": [1, 2],
+  "source-spectrum-swap": [1, 2, 3],
+  "source-comparison-scope": [1, 3],
+  "source-evidence-score": [1],
+  "light-source-live": [6, 7, 10]
+}

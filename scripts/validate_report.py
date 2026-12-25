@@ -6,6 +6,11 @@ import sys
 from decimal import Decimal, DecimalException, ROUND_HALF_UP, localcontext
 from pathlib import Path
 
+if __package__:
+    from .optics import etendue
+else:
+    from optics import etendue
+
 OPS = {">=": operator.ge, "<=": operator.le, "==": operator.eq}
 BASES = ("guaranteed", "measured", "nominal", "typical", "estimated", "unknown")
 STATES = {"pass": "通过", "pending": "待证", "fail": "淘汰", "skip": "未细审", "control": "仅对照"}
@@ -64,7 +69,9 @@ def basis(fact, name):
         label(fact["source"], name + ".source")
         return b
     calc = fact.get("calc")
-    obj(calc, name + ".calc", "formula inputs assumptions")
+    obj(calc, name + ".calc", "formula inputs assumptions", "model")
+    if "model" in calc:
+        require(calc["model"] == "etendue", f"{name} 不支持的反算模型")
     label(calc["formula"], name + ".formula")
     label(calc["assumptions"], name + ".assumptions")
     require(array(calc["inputs"], name + ".inputs"), f"{name} 缺少反算输入")
@@ -93,6 +100,8 @@ def assess(facts, requirements, candidate):
         label(f["source"], name + ".source")
         require(f["unit"] == req["unit"], f"{name} 单位不匹配")
         b = basis(f, name)
+        if "model" in f.get("calc", {}):
+            require(req.get("power_role") == "received", f"{name} 光展量模型只用于接收功率")
         if isinstance(req["value"], str):
             value = label(f["value"], name)
             threshold = req["value"]
@@ -126,7 +135,28 @@ def assess(facts, requirements, candidate):
     return "fail" if "fail" in results else "pending" if "pending" in results else "pass"
 
 
-def score(candidate, weights):
+def intensity_key(key):
+    # Reserve explicit dimension names. Free text in source is never parsed as a measurement.
+    key = key.casefold()
+    return (key in {"stability", "rms", "minute_intensity", "稳定性", "光强稳定性"}
+            or any(tag in key for tag in ("intensity_rms", "minute_rms", "minute_stability",
+                                          "intensity_stability", "分钟光强", "分钟稳定性")))
+
+
+def rms_spec(spec, name, measured=False):
+    fields = "kind window_s sample_hz conditions"
+    obj(spec, name, fields + (" basis value_pct" if measured else ""))
+    require(spec["kind"] == "intensity_rms", f"{name} 需要光强 RMS，不能用位置或漂移代替")
+    window = num(spec["window_s"], name)
+    hz = num(spec["sample_hz"], name)
+    require(window > 0 and hz > 0 and hz * window >= 2, f"{name} RMS 时窗或采样率无效")
+    if measured:
+        require(spec["basis"] in ("measured", "guaranteed"), f"{name} 需同工况实测或明确保证")
+        num(spec["value_pct"], name, 0)
+    return window, hz, label(spec["conditions"], name + ".conditions")
+
+
+def score(candidate, weights, metrics):
     name = candidate["id"]
     scores = candidate.get("scores")
     require(weights and isinstance(scores, dict) and scores.keys() == weights.keys(),
@@ -135,13 +165,69 @@ def score(candidate, weights):
     for key, item in scores.items():
         if item is None:
             continue  # Missing evidence scores zero; never renormalize the remaining weights.
-        obj(item, f"{name}.{key}", "points source")
-        label(item["source"], f"{name}.{key}.source")
+        field = f"{name}.{key}"
+        obj(item, field, "points source", "evidence")
+        label(item["source"], field + ".source")
+        if intensity_key(key) or key in metrics or "evidence" in item:
+            require("evidence" in item, f"{field}.evidence 缺少光强 RMS 计分证据，缺测请填 null")
+            spec = rms_spec(item.get("evidence"), field + ".evidence", measured=True)
+            require(spec == metrics.setdefault(key, spec), f"{field} RMS 时窗、采样率或工况不匹配")
+            if intensity_key(key):
+                require(spec[0] == 60, f"{field} 分钟光强 RMS 要求 60 s")
         total += num(item["points"], key, 0, 5) * weights[key] / 100
     total = rounded(total)
     if "total" in candidate:
         require(num(candidate["total"], name) == total, f"{name} 加权总分应为 {total}")
     return total
+
+
+def aperture_limit(geometry, power, efficiency):
+    """Use the shared optical model. Unit bandwidth is immaterial to integrated power."""
+    obj(geometry, "geometry", "source_diameter_um source_na receiver_diameter_um receiver_na")
+    result = etendue(**{k: float(num(x, k)) for k, x in geometry.items()},
+                     power_mw=float(power), band_nm=1, band_fraction=1, efficiency=float(efficiency))
+    # Decide equality at a gate in decimal arithmetic. The common pi²/4 cancels.
+    def size(side):
+        return (num(geometry[side + "_diameter_um"], side) * num(geometry[side + "_na"], side)) ** 2
+
+    cap = power * efficiency * min(1, size("receiver") / size("source"))
+    require(abs(cap - Decimal(str(result["received_max_mw"]))) <= cap * Decimal("1e-12"),
+            "光展量精度不足，请检查量级及单位")
+    return cap
+
+
+def derived_limit(fact, power, efficiency):
+    """Recompute a receiver upper bound from named data, never execute formula text."""
+    calc = fact["calc"]
+    require(fact.get("bound") == "upper", "光展量反算结果必须标为 upper")
+    inputs = {v["name"]: v for v in calc["inputs"]}
+    require(len(inputs) == len(calc["inputs"]), "光展量输入重名")
+
+    def value(key, units):
+        item = inputs[key]
+        require(item["unit"] in units, f"光展量 {key} 单位错误")
+        return num(item["value"], "光展量 " + key, 0)
+
+    # Compatibility with earlier records that stored the two independently computed G values.
+    if inputs.keys() == {"P", "eta", "Gs", "Gr"} and "model" not in calc:
+        gs, gr = (value(k, ("mm2 sr", "mm²·sr")) for k in ("Gs", "Gr"))
+        require(min(gs, gr) > 0, "光展量必须为正")
+        limit = power * efficiency * min(1, gr / gs)
+        eta = "eta"
+    else:
+        require(inputs.keys() == {"P", "T", "d_s", "NA_s", "d_r", "NA_r"},
+                "光展量反算需 P、T、d_s、NA_s、d_r、NA_r 六项输入")
+        geo = {}
+        for side, suffix in (("source", "s"), ("receiver", "r")):
+            d = "d_" + suffix
+            size = value(d, ("mm", "um", "μm", "µm"))
+            geo[side + "_diameter_um"] = size * (1000 if inputs[d]["unit"] == "mm" else 1)
+            geo[side + "_na"] = value("NA_" + suffix, ("1", "NA"))
+        limit = aperture_limit(geo, power, efficiency)
+        eta = "T"
+    require(value("P", ("mW",)) == power and value(eta, ("1",)) == efficiency,
+            "光展量反算功率或效率与 power_checks 不一致")
+    return limit
 
 
 def extra_checks(data, ids):
@@ -162,16 +248,17 @@ def extra_checks(data, ids):
         require(a["id"] != b["id"], "比值需要两个候选")
         denom = num(b["value"], "right", 0)
         require(denom > 0, "倍数分母必须为正")
-        ratio = rounded(num(a["value"], "left", 0) / denom)
+        numerator = num(a["value"], "left", 0)
+        ratio = rounded(numerator / denom)
         require(num(pair["ratio"], "ratio") == ratio, f"倍数应为 {ratio}")
-        lines.append(f"- {a['id']} / {b['id']} = {ratio}×（{a['band_nm'][0]}–{a['band_nm'][1]} nm，{a['plane']}，{a['unit']}，{a['conditions']}）")
+        lines.append(f"- {a['id']} / {b['id']} = {ratio}×，差值 {numerator - denom}（{a['band_nm'][0]}–{a['band_nm'][1]} nm，{a['plane']}，{a['unit']}，{a['conditions']}）")
     received_facts = {
         (c["id"], key): fact
         for c in data["candidates"] for key, fact in c.get("facts", {}).items()
         if fact is not None and data["requirements"][key].get("power_role") == "received"
     }
     for p in array(data["power_checks"], "power_checks"):
-        obj(p, "power_check", "id band_mw received_mw efficiency", "fact")
+        obj(p, "power_check", "id band_mw received_mw efficiency", "fact geometry")
         require(label(p["id"], "id") in ids, "功率核查中有未知候选")
         received = num(p["received_mw"], "received_mw", 0)
         fact = None
@@ -180,13 +267,37 @@ def extra_checks(data, ids):
             fact = received_facts.pop(key, None)
             require(fact, f"{key} 不是已填接收功率门槛或重复核查")
         if p["band_mw"] is None:
-            require(p["efficiency"] is None and fact and fact["basis"] == "measured",
-                    "源功率未知时仅允许绑定接收端实测事实，efficiency 填 null")
-            limit = "源功率未知，未核能量上限"
+            require(p["efficiency"] is None and "geometry" not in p and fact
+                    and fact["basis"] in ("measured", "guaranteed"),
+                    "源功率未知时仅允许绑定接收端实测或逐台保证，efficiency 填 null")
+            guaranteed = fact["basis"] == "guaranteed"
+            if guaranteed and data["action"] == "order" and data["recommended"] == p["id"]:
+                raise ValueError("仅有逐台保证且未核能量上限，不可直接下单")
+            limit = ("逐台保证" if guaranteed else "同工况实测") + "，源功率未知，未核能量上限"
         else:
-            maximum = num(p["band_mw"], "band_mw", 0) * num(p["efficiency"], "efficiency", 0, 1)
+            power = num(p["band_mw"], "band_mw", 0)
+            efficiency = num(p["efficiency"], "efficiency", 0, 1)
+            maximum = power * efficiency
             require(received <= maximum, f"{p['id']} 接收功率超过光源工作段上限 {maximum} mW")
             limit = f"能量上限 {maximum} mW"
+            if fact and fact["basis"] == "derived":
+                require("geometry" not in p, "光展量反算只从 calc.inputs 取几何参数")
+                cap = derived_limit(fact, power, efficiency)
+                tolerance = abs(cap) * Decimal("1e-12")
+                require(abs(received - cap) <= tolerance, f"光展量反算上限应为 {cap} mW")
+                # A small numeric discrepancy must not change the gate decision.
+                req = data["requirements"][p["fact"]]
+                threshold = num(req["value"], "value")
+                op = OPS[req["op"]]
+                require(op(received, threshold) == op(cap, threshold),
+                        f"光展量临界值与门槛判断不一致，复核 {cap} mW")
+                limit += f"，光展量上限 {cap} mW"
+            elif "geometry" in p:
+                cap = aperture_limit(p["geometry"], power, efficiency)
+                require(received <= cap, f"超过光展量上限 {cap} mW")
+                limit += f"，光展量上限 {cap} mW"
+            else:
+                limit += "，未核光展量"
         if fact:
             require(num(fact["value"], "value") == received, "接收功率与门槛数据不一致")
         lines.append(f"- {p['id']} 接收 {received} mW，{limit}")
@@ -250,7 +361,7 @@ def validate(data):
 
 def _validate(data):
     obj(data, "report", "mode requirements candidates action recommended comparisons power_checks bom",
-        "weights total_cny")
+        "weights total_cny score_metrics")
     mode = data["mode"]
     require(mode in ("B", "C"), "mode 应为 B 或 C")
     reqs = data["requirements"]
@@ -278,6 +389,11 @@ def _validate(data):
     if weights:
         weights = {label(k, "weight"): num(v, k, 0, 100) for k, v in weights.items()}
         require(sum(weights.values()) == 100 and min(weights.values()) > 0, "正权重之和应为 100")
+    specs = data.get("score_metrics", {})
+    require(isinstance(specs, dict) and specs.keys() <= weights.keys(), "score_metrics 须对应评分维度")
+    metrics = {k: rms_spec(v, k) for k, v in specs.items()}
+    for key, spec in metrics.items():
+        require(not intensity_key(key) or spec[0] == 60, f"{key} 分钟光强 RMS 要求 60 s")
     candidates = array(data["candidates"], "candidates")
     require(mode != "B" or len(candidates) == 1, "B 档应有且仅有一个候选")
     states = {}
@@ -297,7 +413,7 @@ def _validate(data):
         require(state == "pass" or blockers, f"{cid} 应列明原因或缺口")
         states[cid] = (state, blockers)
         if mode == "C" and state == "pass":
-            total = score(c, weights)
+            total = score(c, weights, metrics)
         else:
             require("scores" not in c and "total" not in c, f"{cid} 不得打分")
             total = "—"

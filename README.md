@@ -40,12 +40,15 @@ python3 scripts/optics.py --help
 python3 scripts/optics.py eh11 --diameter-um 3 --depth-um 16 --wavelength-um 0.6 --wall-index 3.9
 python3 scripts/validate_report.py assets/decision-pending.json
 python3 scripts/validate_report.py assets/decision-example.json
+python3 scripts/validate_report.py assets/decision-etendue.json
+python3 -B evals/pressure.py
 python3 -m unittest discover -s tests -v
 ```
 
 - [光学计算](references/calculations.md)覆盖采样与滚降、光展量、高斯回耦、共路插损、Abbe 误差和 EH11 传播。旧版把场衰减系数直接用于功率，低估了 dB 损耗。上述算例的往返传播损耗应为 **9.339 dB**。以前据此做过的临界判断应重新核算。实际孔形、材料与耦合需要独立验证。
+- [光源取证](references/source-evidence.md)逐端核查工作段、包层、角分布、表注与原始曲线。接收功率上限可用具名输入复算，分钟光强评分要绑定同工况统计证据。
 - [决策记录](references/decision-check.md)为 B/C 档生成可复核摘要。典型值和理想上限不能证明最低保证，未通过门槛不得排名。校验器只核对所录数据，不验证商业承诺、原厂资料真伪或正文中未登记的声明。生成建议不会发信或下单。
-- [评测与计分](evals/README.md)含 20 道离线题及单列的联网光源题。评审时复算原始数据、核对比较口径和证据充分性。用 `python3 evals/grade.py light-source-live --prompt` 只输出题面。历史得分与自动化测试结果分开报告。
+- [评测与计分](evals/README.md)含 20 道离线题及单列的联网光源题。评审时复算原始数据、核对比较口径和证据充分性。用 `python3 evals/grade.py light-source-live --prompt` 只输出题面。用 `evals/summary.py` 统计必须项、禁止项和物理计算复核结果，五组压力测试单列。历史得分与自动化测试结果分开报告。
 - 安装到支持 SKILL.md 的工具时，将 `SKILL.md`、`references/`、`assets/`、`scripts/` 放在同一个 `optics-device-survey/` 目录。运行时无需测试题和版本历史。已有自定义基线请先保留，项目事实按项目隔离，不写回公共清单。
 
 ## 文件结构
@@ -57,7 +60,7 @@ tests/                                Python 标准库回归测试
 evals/                                离线题、联网光源题和人工评审记录校验
 references/calculations.md             命令参数、假设与算例
 references/decision-check.md           B/C 档数据约定
-assets/decision-*.json                 两份可运行的模拟决策记录
+assets/decision-*.json                 可运行的模拟决策记录
 references/checklists-by-category.md   11 类器件审查清单：通用 / 光谱仪 / 相机 / 物镜镜头 / 光源 /
                                        分束滤光镀膜件 / 位移台电控件 / 机械笼式件 / 光纤与无源器件 /
                                        软件授权 / 定制加工与服务采购（按"真被坑过"排序）

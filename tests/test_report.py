@@ -164,7 +164,9 @@ class DecisionTests(unittest.TestCase):
         self.data["weights"] = dict(margin=Decimal("49.999999999999999"),
                                     stability=Decimal("50.000000000000001"))
         self.a["scores"] = dict(margin=dict(points=Decimal("1.0050000000000001"), source="A"),
-                                stability=dict(points=Decimal("1.0049999999999999"), source="B"))
+                                stability=dict(points=Decimal("1.0049999999999999"), source="B",
+                                    evidence=dict(kind="intensity_rms", window_s=60, sample_hz=1,
+                                                  value_pct=0.3, basis="measured", conditions="工位 A")))
         self.a["total"] = 1
         self.assertIn("通过 | 1.00", validate(self.data))
         self.assertEqual(getcontext().prec, precision)
@@ -240,7 +242,7 @@ class DecisionTests(unittest.TestCase):
     def test_receiver_measurement_without_source(self):
         check = self.data["power_checks"][0]
         check.update(band_mw=None, efficiency=None)
-        self.blocked("实测")
+        self.assertIn("逐台保证，源功率未知，未核能量上限", validate(self.data))
         self.a["facts"]["band_power"]["basis"] = "measured"
         self.blocked("pending")
         self.data["requirements"]["band_power"]["guarantee"] = False
@@ -250,6 +252,76 @@ class DecisionTests(unittest.TestCase):
         check["efficiency"] = None
         check["received_mw"] = 0.7
         self.blocked("门槛数据")
+
+    def test_unverified_energy_and_guarantee_only(self):
+        self.data["power_checks"][0].update(band_mw=None, efficiency=None)
+        self.data["action"] = "order"
+        self.data["bom"][1].update(unit_cny=12, source="报价 B")
+        self.blocked("未核能量")
+        self.data["action"] = "trial"
+        validate(self.data)
+        self.data["power_checks"][1].update(band_mw=None, efficiency=None)
+        self.blocked("实测或逐台保证")
+
+    def test_metric_evidence_must_match(self):
+        spec = dict(kind="intensity_rms", window_s=60, sample_hz=1, conditions="同一工位")
+        self.data["score_metrics"] = {"stability": spec}
+        evidence = dict(spec, basis="measured", value_pct=0.3)
+        item = dict(points=5, source="工位记录 B", evidence=evidence)
+        self.a["scores"]["stability"] = item
+        self.a["total"] = 4.4
+        validate(self.data)
+        for k, v in [("kind", "centroid"), ("kind", "hourly_drift"), ("window_s", 3600),
+                     ("sample_hz", 0), ("sample_hz", 2), ("value_pct", -0.1),
+                     ("conditions", "另一个工位"), ("basis", "typical")]:
+            with self.subTest(field=k, value=v), self.assertRaises(ValueError):
+                item["evidence"] = dict(evidence, **{k: v})
+                validate(self.data)
+        self.data["score_metrics"] = {"stability": dict(spec, window_s=30)}
+        item["evidence"] = dict(evidence, window_s=30)
+        self.blocked("60 s")
+
+    def test_auxiliary_geometry(self):
+        pc = self.data["power_checks"][0]
+        pc["geometry"] = dict(source_diameter_um=100, source_na=0.15,
+                              receiver_diameter_um=200, receiver_na=0.2)
+        self.assertIn("光展量上限", validate(self.data))
+        pc["geometry"]["receiver_na"] = 0.025
+        self.blocked("光展量")
+        pc["geometry"]["receiver_na"] = 1.1
+        self.blocked("NA")
+
+    def test_model_units_binding_and_legacy(self):
+        self.data = record("etendue")
+        fact = self.data["candidates"][0]["facts"]["sample"]
+        calc = fact["calc"]
+        calc.pop("model")
+        params = {x["name"]: x for x in calc["inputs"]}
+        params["d_s"].update(value=0.3, unit="mm")
+        self.assertIn("光展量上限 1.8", validate(self.data))
+        calc["model"] = "etendue"
+        for key, field, value in [("d_s", "unit", "m"), ("d_r", "name", "d_s"),
+                                  ("T", "value", 0.9), ("P", "value", 35),
+                                  ("NA_r", "value", 0.1), ("d_r", "value", -1)]:
+            with self.subTest(key=key, field=field):
+                old = params[key][field]
+                params[key][field] = value
+                self.blocked("光展量|直径")
+                params[key][field] = old
+        calc["model"] = "other"
+        self.blocked("模型")
+
+    def test_decimal_boundary_cannot_change_state(self):
+        self.data = record("etendue")
+        c = self.data["candidates"][0]
+        c.update(state="pass", blockers=[])
+        self.data["requirements"]["sample"].update(op="<=", value=1.8)
+        validate(self.data)
+        # Rounding 1.80000000000005 down would falsely qualify the item.
+        check = self.data["power_checks"][0]
+        check["band_mw"] = Decimal("36.000000000001")
+        c["facts"]["sample"]["calc"]["inputs"][0]["value"] = check["band_mw"]
+        self.blocked("临界值")
 
     def test_unverified_source_cannot_authorize_order(self):
         self.data["action"] = "order"

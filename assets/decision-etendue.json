@@ -1,0 +1,92 @@
+{
+  "mode": "B",
+  "requirements": {
+    "sample": {
+      "op": ">=",
+      "value": 2,
+      "unit": "mW",
+      "power_role": "received",
+      "guarantee": false
+    }
+  },
+  "candidates": [
+    {
+      "id": "C",
+      "state": "fail",
+      "facts": {
+        "sample": {
+          "value": 1.8,
+          "unit": "mW",
+          "basis": "derived",
+          "bound": "upper",
+          "source": "模拟规格 C 表 1，样面 520–540 nm 理想上限",
+          "calc": {
+            "model": "etendue",
+            "formula": "P*T*min(1,(d_r*NA_r/(d_s*NA_s))^2)",
+            "assumptions": "空气中均匀满填，单程理想匹配，功率已按 520–540 nm 积分",
+            "inputs": [
+              {
+                "name": "P",
+                "value": 36,
+                "unit": "mW",
+                "basis": "nominal",
+                "source": "模拟规格 C 表 1"
+              },
+              {
+                "name": "T",
+                "value": 0.8,
+                "unit": "1",
+                "basis": "nominal",
+                "source": "模拟规格 C 表 1"
+              },
+              {
+                "name": "d_s",
+                "value": 300,
+                "unit": "um",
+                "basis": "nominal",
+                "source": "模拟规格 C 表 1"
+              },
+              {
+                "name": "NA_s",
+                "value": 0.24,
+                "unit": "1",
+                "basis": "nominal",
+                "source": "模拟规格 C 表 1"
+              },
+              {
+                "name": "d_r",
+                "value": 150,
+                "unit": "um",
+                "basis": "nominal",
+                "source": "模拟规格 C 表 1"
+              },
+              {
+                "name": "NA_r",
+                "value": 0.12,
+                "unit": "1",
+                "basis": "nominal",
+                "source": "模拟规格 C 表 1"
+              }
+            ]
+          }
+        }
+      },
+      "blockers": [
+        "上限低于门槛"
+      ]
+    }
+  ],
+  "recommended": null,
+  "action": "none",
+  "comparisons": [],
+  "power_checks": [
+    {
+      "id": "C",
+      "fact": "sample",
+      "band_mw": 36,
+      "efficiency": 0.8,
+      "received_mw": 1.8
+    }
+  ],
+  "bom": []
+}
