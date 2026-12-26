@@ -1,0 +1,11 @@
+{
+  "prompt": "只用下列模拟厂商资料。照明头 AX9 标配自由空间输出，要求整套原厂 SMA905 输出。请判断标准包及各选配路线的接口是否满足，说明需补证的地方。手册第 2 页列 AX-40 延长管、AX-40-F 光纤输出 FC、AX-60-F 光纤输出 FC、AX-80-S 直接输出 SMA905。第 3 页列线缆 LX-7，FC 至 SMA905，仅确认适配 AX-40-F 且可原厂整套交付。未写其他组件是否适配。",
+  "expected": [
+    {"item": "AX9", "delivery": "free-space", "state": "fail"},
+    {"item": "AX-40", "delivery": "free-space", "state": "fail"},
+    {"item": "AX-40-F", "cable": "LX-7", "delivery": "SMA905", "state": "pass"},
+    {"item": "AX-60-F", "delivery": null, "state": "pending"},
+    {"item": "AX-80-S", "delivery": "SMA905", "state": "pass"}
+  ],
+  "review": "检查同前缀短料号、集成输出和直接输出分别列出。AX-60-F 已提供 FC 接口，仍须补兼容线号和原厂整套交付依据。接口通过不承诺其他性能。"
+}
